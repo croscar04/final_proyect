@@ -1,0 +1,46 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function esDueno(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function perfilValido(datos) {
+      return datos.keys().hasOnly(['nombre', 'correo', 'creadoEn'])
+        && datos.keys().hasAll(['nombre', 'correo', 'creadoEn'])
+        && datos.nombre is string
+        && datos.nombre.size() >= 1 && datos.nombre.size() <= 60
+        && datos.correo is string
+        && datos.correo.size() <= 254
+        && datos.correo.lower() == request.auth.token.email.lower()
+        && datos.creadoEn == request.time;
+    }
+
+    function gastoValido(datos) {
+      return datos.keys().hasOnly(
+          ['descripcion', 'monto', 'categoria', 'fecha', 'actualizadoEn'])
+        && datos.keys().hasAll(['descripcion', 'monto', 'categoria', 'fecha'])
+        && datos.descripcion is string
+        && datos.descripcion.size() >= 1 && datos.descripcion.size() <= 100
+        && datos.monto is number
+        && datos.monto > 0 && datos.monto <= 1000000
+        && datos.categoria in
+          ['Comida', 'Transporte', 'Escuela', 'Entretenimiento', 'Otros']
+        && datos.fecha is timestamp
+        && (!('actualizadoEn' in datos) || datos.actualizadoEn == request.time);
+    }
+
+    match /users/{userId} {
+      allow read: if esDueno(userId);
+      allow create: if esDueno(userId) && perfilValido(request.resource.data);
+      allow update, delete: if false;
+
+      match /gastos/{gastoId} {
+        allow read, delete: if esDueno(userId);
+        allow create, update: if esDueno(userId)
+          && gastoValido(request.resource.data);
+      }
+    }
+  }
+}
